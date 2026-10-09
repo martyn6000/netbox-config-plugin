@@ -9,7 +9,7 @@ https://docs.netbox.dev/en/stable/plugins/development/#pluginconfig-attributes
 
 __author__ = """Martyn Stanton"""
 __email__ = "martynstanton@hotmail.com"
-__version__ = "1.1"
+__version__ = "1.2"
 
 
 from netbox.plugins import PluginConfig

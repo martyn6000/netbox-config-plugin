@@ -37,7 +37,7 @@ class Config(NetBoxModel):
     class Meta:
         app_label = "netbox_config"
         ordering = ("device", "config_format") # Updated ordering
-        verbose_name_plural = "Configs"
+        verbose_name_plural = "Running Configs"
         
         # Enforce uniqueness per device + format combination
         constraints = [

@@ -3,6 +3,7 @@ Test cases for NetBox Config Plugin GraphQL API.
 """
 from ..models import Config
 from ..testing import PluginGraphQLTestCase
+from ..testing.utils import create_test_device
 
 
 class ConfigGraphQLTestCase(PluginGraphQLTestCase):
@@ -11,9 +12,10 @@ class ConfigGraphQLTestCase(PluginGraphQLTestCase):
     @classmethod
     def setUpTestData(cls):
         """Set up test data for all tests."""
-        Config.objects.create(name='GraphQL Test 1')
-        Config.objects.create(name='GraphQL Test 2')
-        Config.objects.create(name='GraphQL Test 3')
+        cls.device = create_test_device()
+        Config.objects.create(device=cls.device, config_format='yaml', config='a: 1')
+        Config.objects.create(device=cls.device, config_format='json', config='{"a": 1}')
+        Config.objects.create(device=cls.device, config_format='raw', config='a=1')
 
     def test_query_config(self):
         """Test GraphQL query for a single Config."""
@@ -24,7 +26,7 @@ class ConfigGraphQLTestCase(PluginGraphQLTestCase):
         query = (
             "query { "
             "config(id: " + str(instance.pk) + ") { "
-            "id name "
+            "id config_format config "
             "} "
             "}"
         )
@@ -34,7 +36,10 @@ class ConfigGraphQLTestCase(PluginGraphQLTestCase):
 
         data = response['data']['config']
         self.assertEqual(data['id'], str(instance.pk))
-        self.assertEqual(data['name'], instance.name)
+        # strawberry_django represents a `choices` CharField as a GraphQL enum;
+        # assert loosely since the exact member casing isn't part of our contract.
+        self.assertEqual(data['config_format'].lower(), instance.config_format.lower())
+        self.assertEqual(data['config'], instance.config)
 
     def test_query_config_list(self):
         """Test GraphQL query for list of Configs."""
@@ -44,7 +49,7 @@ class ConfigGraphQLTestCase(PluginGraphQLTestCase):
         query {
             config_list {
                 id
-                name
+                config_format
             }
         }
         """
@@ -55,7 +60,7 @@ class ConfigGraphQLTestCase(PluginGraphQLTestCase):
         data = response['data']['config_list']
         self.assertEqual(len(data), 3)
         self.assertIn('id', data[0])
-        self.assertIn('name', data[0])
+        self.assertIn('config_format', data[0])
 
     def test_query_config_with_all_fields(self):
         """Test GraphQL query with all available fields."""
@@ -66,7 +71,8 @@ class ConfigGraphQLTestCase(PluginGraphQLTestCase):
         query = (
             "query { "
             "config(id: " + str(instance.pk) + ") { "
-            "id name created last_updated "
+            "id config_format config created last_updated "
+            "device { id } "
             "} "
             "}"
         )
@@ -76,7 +82,7 @@ class ConfigGraphQLTestCase(PluginGraphQLTestCase):
 
         data = response['data']['config']
         self.assertEqual(data['id'], str(instance.pk))
-        self.assertEqual(data['name'], instance.name)
+        self.assertEqual(data['config'], instance.config)
+        self.assertEqual(data['device']['id'], str(instance.device_id))
         self.assertIsNotNone(data['created'])
         self.assertIsNotNone(data['last_updated'])
-

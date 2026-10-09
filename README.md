@@ -27,18 +27,18 @@ _Screenshots will be added as features are developed._
 
 ## Compatibility
 
-This plugin requires **NetBox 4.5** or later.
+This plugin requires **NetBox 4.3.0 or later** (through 4.5.x).
 
 | NetBox Version | Plugin Version |
-|----------------|----------------|
-|     4.5+       |      0.1.0     |
+|-----------------|-----------------|
+| 4.3.0 - 4.5.99  | 1.2             |
 
 For more detailed compatibility information, see [COMPATIBILITY.md](COMPATIBILITY.md).
 
 ## Dependencies
 
 This plugin requires:
-- NetBox 1.0 or later (NetBox 4.5+)
+- NetBox 4.3.0 or later (through 4.5.x)
 - Python 3.12 or later
 
 No additional Python packages are required beyond NetBox's core dependencies.

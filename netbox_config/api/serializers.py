@@ -24,4 +24,4 @@ class ConfigSerializer(NetBoxModelSerializer):
 
     class Meta:
         model = Config
-        fields = ("id", "url", "display", "config", "device", "tags", "custom_fields", "created", "last_updated")
+        fields = ("id", "url", "display", "config", "config_format", "device", "tags", "custom_fields", "created", "last_updated")

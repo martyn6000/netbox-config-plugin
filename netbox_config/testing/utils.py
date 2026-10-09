@@ -211,6 +211,56 @@ def disable_warnings(*logger_names: str):
     return _disable()
 
 
+def create_test_device(name: str | None = None, **kwargs):
+    """
+    Create a dcim.Device for use as a Config's related object.
+
+    Reuses a single Manufacturer/DeviceType/DeviceRole/Site fixture across
+    calls (via get_or_create) so tests can cheaply create many devices.
+
+    Args:
+        name: Device name (defaults to a random string)
+        **kwargs: Additional fields to pass to Device.objects.create()
+
+    Returns:
+        Device instance
+
+    Example:
+        >>> device = create_test_device()
+        >>> other_device = create_test_device(name='Custom Name')
+    """
+    from dcim.models import Device, DeviceRole, DeviceType, Manufacturer, Site
+
+    if name is None:
+        name = f'Device {get_random_string(8)}'
+
+    manufacturer, _ = Manufacturer.objects.get_or_create(
+        slug='test-manufacturer',
+        defaults={'name': 'Test Manufacturer'},
+    )
+    device_type, _ = DeviceType.objects.get_or_create(
+        manufacturer=manufacturer,
+        slug='test-device-type',
+        defaults={'model': 'Test Device Type'},
+    )
+    role, _ = DeviceRole.objects.get_or_create(
+        slug='test-device-role',
+        defaults={'name': 'Test Device Role'},
+    )
+    site, _ = Site.objects.get_or_create(
+        slug='test-site',
+        defaults={'name': 'Test Site'},
+    )
+
+    return Device.objects.create(
+        name=name,
+        device_type=device_type,
+        role=role,
+        site=site,
+        **kwargs,
+    )
+
+
 def create_tags(names: list[str]):
     """
     Create multiple tags for testing.
@@ -343,6 +393,7 @@ def assert_object_changes(test_case, instance, action: str,
 __all__ = [
     'get_random_string',
     'create_test_user',
+    'create_test_device',
     'post_data',
     'extract_form_errors',
     'disable_warnings',

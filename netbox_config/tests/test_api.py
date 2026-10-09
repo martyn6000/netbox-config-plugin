@@ -3,7 +3,7 @@ Test cases for NetBox Config Plugin REST API.
 """
 from ..models import Config
 from ..testing import PluginAPITestCase
-from ..testing.utils import disable_warnings, get_random_string
+from ..testing.utils import create_test_device, disable_warnings
 
 
 class ConfigAPITestCase(PluginAPITestCase):
@@ -12,9 +12,10 @@ class ConfigAPITestCase(PluginAPITestCase):
     @classmethod
     def setUpTestData(cls):
         """Set up test data for all tests."""
-        Config.objects.create(name='API Test 1')
-        Config.objects.create(name='API Test 2')
-        Config.objects.create(name='API Test 3')
+        cls.device = create_test_device()
+        Config.objects.create(device=cls.device, config_format='yaml', config='a: 1')
+        Config.objects.create(device=cls.device, config_format='json', config='{"a": 1}')
+        Config.objects.create(device=cls.device, config_format='raw', config='a=1')
 
     def setUp(self):
         """Set up each test."""
@@ -51,33 +52,38 @@ class ConfigAPITestCase(PluginAPITestCase):
 
         self.assertHttpStatus(response, 200)
         self.assertEqual(response.data['id'], instance.pk)
-        self.assertEqual(response.data['name'], instance.name)
+        self.assertEqual(response.data['device'], instance.device.pk)
+        self.assertEqual(response.data['config_format'], instance.config_format)
 
     def test_create_config(self):
         """Test POST request to create a Config."""
         self.add_permissions('netbox_config.add_config')
 
         url = self._get_list_url()
-        name = f'API Created {get_random_string(10)}'
+        device = create_test_device()
 
         data = {
-            'name': name,
+            'device': device.pk,
+            'config_format': 'yaml',
+            'config': 'created: true',
         }
 
         response = self.client.post(url, data, format='json')
         self.assertHttpStatus(response, 201)
 
         # Verify object was created
-        instance = Config.objects.get(name=name)
-        self.assertEqual(instance.name, name)
+        instance = Config.objects.get(device=device, config_format='yaml')
+        self.assertEqual(instance.config, 'created: true')
         self.assertEqual(response.data['id'], instance.pk)
 
     def test_create_config_without_permission(self):
         """Test POST request without permission."""
         url = self._get_list_url()
+        device = create_test_device()
 
         with disable_warnings('django.request'):
-            response = self.client.post(url, {'name': 'Test'}, format='json')
+            data = {'device': device.pk, 'config_format': 'raw', 'config': 'Test'}
+            response = self.client.post(url, data, format='json')
             self.assertHttpStatus(response, 403)
 
     def test_bulk_create_configs(self):
@@ -86,7 +92,8 @@ class ConfigAPITestCase(PluginAPITestCase):
 
         url = self._get_list_url()
         data = [
-            {'name': f'Bulk {i}'} for i in range(1, 4)
+            {'device': create_test_device().pk, 'config_format': 'raw', 'config': f'Bulk {i}'}
+            for i in range(1, 4)
         ]
 
         response = self.client.post(url, data, format='json')
@@ -96,7 +103,7 @@ class ConfigAPITestCase(PluginAPITestCase):
         # Verify objects were created
         for item in data:
             self.assertTrue(
-                Config.objects.filter(name=item['name']).exists()
+                Config.objects.filter(device=item['device'], config=item['config']).exists()
             )
 
     def test_update_config(self):
@@ -105,16 +112,16 @@ class ConfigAPITestCase(PluginAPITestCase):
 
         instance = Config.objects.first()
         url = self._get_detail_url(instance)
-        new_name = f'Updated {get_random_string(10)}'
+        new_config = 'updated: true'
 
-        data = {'name': new_name}
+        data = {'config': new_config}
 
         response = self.client.patch(url, data, format='json')
         self.assertHttpStatus(response, 200)
 
         # Verify object was updated
         instance.refresh_from_db()
-        self.assertEqual(instance.name, new_name)
+        self.assertEqual(instance.config, new_config)
 
     def test_update_config_without_permission(self):
         """Test PATCH request without permission."""
@@ -122,7 +129,7 @@ class ConfigAPITestCase(PluginAPITestCase):
         url = self._get_detail_url(instance)
 
         with disable_warnings('django.request'):
-            response = self.client.patch(url, {'name': 'Test'}, format='json')
+            response = self.client.patch(url, {'config': 'Test'}, format='json')
             self.assertHttpStatus(response, 403)
 
     def test_delete_config(self):
@@ -168,31 +175,32 @@ class ConfigAPIValidationTestCase(PluginAPITestCase):
         self.add_permissions('netbox_config.add_config')
         self.list_url_name = 'plugins-api:netbox_config-api:config-list'
 
-    def test_create_with_empty_name(self):
-        """Test that API validates empty name."""
+    def test_create_without_device(self):
+        """Test that the API validates a missing device."""
         url = self._get_list_url()
-        data = {'name': ''}
+        data = {'config_format': 'raw', 'config': 'no device'}
 
         response = self.client.post(url, data, format='json')
         self.assertHttpStatus(response, 400)
-        self.assertIn('name', response.data)
+        self.assertIn('device', response.data)
 
-    def test_create_with_duplicate_name(self):
-        """Test that API validates duplicate names."""
-        Config.objects.create(name='Duplicate')
+    def test_create_with_duplicate_device_format(self):
+        """Test that the API validates duplicate (device, config_format) pairs."""
+        device = create_test_device()
+        Config.objects.create(device=device, config_format='yaml', config='a: 1')
 
         url = self._get_list_url()
-        data = {'name': 'Duplicate'}
+        data = {'device': device.pk, 'config_format': 'yaml', 'config': 'a: 2'}
 
         response = self.client.post(url, data, format='json')
         self.assertHttpStatus(response, 400)
 
     def test_create_with_missing_required_field(self):
-        """Test that API validates required fields."""
+        """Test that the API validates required fields."""
         url = self._get_list_url()
-        data = {}  # Missing name
+        data = {}  # Missing device and config
 
         response = self.client.post(url, data, format='json')
         self.assertHttpStatus(response, 400)
-        self.assertIn('name', response.data)
-
+        self.assertIn('device', response.data)
+        self.assertIn('config', response.data)

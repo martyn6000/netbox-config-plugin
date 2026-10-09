@@ -6,7 +6,7 @@ from django.urls import reverse
 
 from ..models import Config
 from ..testing import PluginViewTestCase
-from ..testing.utils import disable_warnings, get_random_string
+from ..testing.utils import create_test_device, disable_warnings
 
 
 class ConfigViewTestCase(PluginViewTestCase):
@@ -15,9 +15,10 @@ class ConfigViewTestCase(PluginViewTestCase):
     @classmethod
     def setUpTestData(cls):
         """Set up test data for all tests."""
-        Config.objects.create(name='View Test 1')
-        Config.objects.create(name='View Test 2')
-        Config.objects.create(name='View Test 3')
+        cls.device = create_test_device()
+        Config.objects.create(device=cls.device, config_format='yaml', config='a: 1')
+        Config.objects.create(device=cls.device, config_format='json', config='{"a": 1}')
+        Config.objects.create(device=cls.device, config_format='raw', config='a=1')
 
     def setUp(self):
         """Set up each test."""
@@ -60,18 +61,20 @@ class ConfigViewTestCase(PluginViewTestCase):
         )
 
         url = reverse('plugins:netbox_config:config_add')
-        name = f'Created {get_random_string(10)}'
+        device = create_test_device()
 
         form_data = self.post_data({
-            'name': name,
+            'device': device,
+            'config_format': 'yaml',
+            'config': 'created: true',
         })
 
         response = self.client.post(url, form_data, follow=True)
         self.assertHttpStatus(response, 200)
 
         # Verify object was created
-        instance = Config.objects.get(name=name)
-        self.assertEqual(instance.name, name)
+        instance = Config.objects.get(device=device, config_format='yaml')
+        self.assertEqual(instance.config, 'created: true')
 
     def test_create_config_without_permission(self):
         """Test creating a Config without permission."""
@@ -91,9 +94,11 @@ class ConfigViewTestCase(PluginViewTestCase):
         instance = Config.objects.first()
         url = reverse('plugins:netbox_config:config_edit', kwargs={'pk': instance.pk})
 
-        new_name = f'Edited {get_random_string(10)}'
+        new_config = 'edited: true'
         form_data = self.post_data({
-            'name': new_name,
+            'device': instance.device,
+            'config_format': instance.config_format,
+            'config': new_config,
         })
 
         response = self.client.post(url, form_data, follow=True)
@@ -101,7 +106,7 @@ class ConfigViewTestCase(PluginViewTestCase):
 
         # Verify object was updated
         instance.refresh_from_db()
-        self.assertEqual(instance.name, new_name)
+        self.assertEqual(instance.config, new_config)
 
     def test_delete_config(self):
         """Test deleting a Config."""
@@ -143,26 +148,34 @@ class ConfigFormTestCase(PluginViewTestCase):
             'netbox_config.view_config'
         )
 
-    def test_form_validation_empty_name(self):
-        """Test form validation with empty name."""
+    def test_form_validation_missing_device(self):
+        """Test form validation with a missing device."""
         url = reverse('plugins:netbox_config:config_add')
-        form_data = self.post_data({'name': ''})
+        form_data = self.post_data({'config_format': 'raw', 'config': 'no device'})
 
         response = self.client.post(url, form_data)
         self.assertHttpStatus(response, 200)  # Form redisplay
 
         # Should not create object
-        self.assertEqual(Config.objects.filter(name='').count(), 0)
+        self.assertEqual(Config.objects.filter(config='no device').count(), 0)
 
-    def test_form_validation_duplicate_name(self):
-        """Test form validation with duplicate name."""
-        Config.objects.create(name='Duplicate')
+    def test_form_validation_duplicate_device_format(self):
+        """Test form validation with a duplicate (device, config_format) pair."""
+        device = create_test_device()
+        Config.objects.create(device=device, config_format='yaml', config='a: 1')
 
         url = reverse('plugins:netbox_config:config_add')
-        form_data = self.post_data({'name': 'Duplicate'})
+        form_data = self.post_data({
+            'device': device,
+            'config_format': 'yaml',
+            'config': 'a: 2',
+        })
 
         response = self.client.post(url, form_data)
         self.assertHttpStatus(response, 200)  # Form redisplay
 
-        # Should only have one instance with this name
-        self.assertEqual(Config.objects.filter(name='Duplicate').count(), 1)
+        # Should only have one instance for this device/format pair
+        self.assertEqual(
+            Config.objects.filter(device=device, config_format='yaml').count(),
+            1
+        )
